@@ -162,7 +162,9 @@ def test_render_drops_features_once_frames_stop() -> None:
 def test_render_keeps_features_while_frames_are_queued() -> None:
     """A gap before a queued frame is not treated as frames having stopped."""
     bridge, _, _ = _make_bridge()
-    bridge._transport = Mock()
+    transport = Mock()
+    transport.is_closing.return_value = False
+    bridge._transport = transport
     server = cast("Any", bridge.sendspin_server)
     bridge._on_stream_start()
     bridge._on_frame(_frame(900_000))
