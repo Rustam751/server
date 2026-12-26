@@ -128,8 +128,8 @@ class WledBridge(SendspinLightBridge):
         self._start_render_loop()
 
     def _on_stream_clear(self) -> None:
-        """Drop features that belong to pre-seek audio."""
-        self._reset_features()
+        """Drop features that belong to pre-seek audio and leave the lights at silence."""
+        self._send_silence()
 
     def _on_stream_end(self) -> None:
         """Stop sending packets after leaving the lights at silence."""
@@ -154,7 +154,10 @@ class WledBridge(SendspinLightBridge):
         ):
             # Frames stopped coming without the stream ending: WLED would show the last
             # values as live audio for as long as they are repeated.
-            self._reset_features()
+            self._send_silence()
+        if self._last_frame_us is None:
+            # The lights are at silence already until a frame is due.
+            return
         self._send_current_state()
         self._peak_pending = False
 

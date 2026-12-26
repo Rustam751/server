@@ -133,6 +133,7 @@ def test_render_drops_features_once_frames_stop() -> None:
     """A stream that stops delivering frames without ending leaves the lights at silence."""
     bridge, _, _ = _make_bridge()
     transport = Mock()
+    transport.is_closing.return_value = False
     bridge._transport = transport
     server = cast("Any", bridge.sendspin_server)
     bridge._on_stream_start()
@@ -148,6 +149,10 @@ def test_render_drops_features_once_frames_stop() -> None:
     packet = transport.sendto.call_args.args[0]
     assert packet[8:16] == bytes(8)
     assert packet[18:34] == bytes(16)
+    # Nothing more is sent while the lights are at silence.
+    transport.sendto.reset_mock()
+    bridge._render_tick()
+    transport.sendto.assert_not_called()
     # Frames that come again are sent again.
     bridge._on_frame(_frame(3_500_000))
     bridge._render_tick()
@@ -193,9 +198,11 @@ def test_smoothed_spectrum_returns_to_silence() -> None:
 
 
 def test_seek_and_stream_end_reset_state() -> None:
-    """Seeking drops queued features; ending the stream stops the loop."""
+    """Seeking drops queued features and sends silence; ending the stream stops the loop."""
     bridge, _, _ = _make_bridge()
-    bridge._transport = Mock()
+    transport = Mock()
+    transport.is_closing.return_value = False
+    bridge._transport = transport
     bridge._on_stream_start()
     bridge._on_frame(_frame(1_000_000))
     bridge._on_frame(_frame(2_000_000))
@@ -203,6 +210,10 @@ def test_seek_and_stream_end_reset_state() -> None:
     bridge._on_stream_clear()
     assert not bridge._pending_frames
     assert bridge._latest_loudness is None
+    transport.sendto.assert_called_once()
+    packet = transport.sendto.call_args.args[0]
+    assert packet[8:16] == bytes(8)
+    assert packet[18:34] == bytes(16)
     bridge._on_stream_end()
     assert not bridge._is_streaming
     assert bridge._render_handle is None
